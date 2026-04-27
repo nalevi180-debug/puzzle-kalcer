@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Puzzle Gemes 🌸</title>
+    <!-- Menggunakan Tailwind CSS untuk styling yang cepat dan rapi -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Nunito untuk kesan lucu dan membulat -->
+    <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+    
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            /* Mencegah highlight biru saat di-tap di HP */
+            -webkit-tap-highlight-color: transparent; 
+            background-color: #fdf2f8; /* pink-50 */
+            background-image: radial-gradient(#fce7f3 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Animasi kustom untuk tile puzzle */
+        .tile {
+            transition: transform 0.25s cubic-bezier(0.4, 0.0, 0.2, 1);
+            /* Efek border dalam agar terlihat terpisah */
+            box-shadow: inset 0 0 0 2px #fbcfe8; 
+        }
+
+        .tile:hover {
+            filter: brightness(1.05);
+            z-index: 10;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #fdf2f8; }
+        ::-webkit-scrollbar-thumb { background: #f9a8d4; border-radius: 10px; }
+        
+        /* Animasi pop in untuk modal win */
+        @keyframes popIn {
+            0% { transform: scale(0.8); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-gray-700">
+
+    <!-- Container Utama -->
+    <div class="w-full max-w-md bg-white p-6 rounded-[2rem] shadow-2xl shadow-pink-200/50 relative overflow-hidden">
+        
+        <!-- Header -->
+        <div class="text-center mb-6">
+            <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-pink-400 to-purple-400 mb-1">
+                Puzzle Gemes 🌸
+            </h1>
+            <p class="text-sm text-gray-400 font-semibold">Susun gambarnya sampai rapi!</p>
+        </div>
+
+        <!-- Info Bar (Langkah & Waktu) -->
+        <div class="flex justify-between items-center mb-5 bg-pink-50 rounded-2xl p-3 px-5 border border-pink-100">
+            <div class="flex flex-col">
+                <span class="text-xs text-pink-400 font-bold uppercase tracking-wider">Langkah</span>
+                <span id="moveCount" class="text-2xl font-black text-gray-700 leading-none">0</span>
+            </div>
+            <div class="flex flex-col text-right">
+                <span class="text-xs text-pink-400 font-bold uppercase tracking-wider">Waktu</span>
+                <span id="timer" class="text-2xl font-black text-gray-700 leading-none">00:00</span>
+            </div>
+        </div>
+
+        <!-- Area Papan Permainan -->
+        <div id="boardContainer" class="relative w-full aspect-square bg-pink-100 rounded-2xl overflow-hidden border-4 border-pink-200 shadow-inner mb-6">
+            <!-- Gambar Hint (tersembunyi secara default) -->
+            <div id="hintImage" class="absolute inset-0 z-20 bg-cover bg-center bg-no-repeat transition-opacity duration-300 opacity-0 pointer-events-none"></div>
+            <!-- Kotak-kotak puzzle akan digenerate di sini oleh JS -->
+            <div id="board" class="absolute inset-0 w-full h-full"></div>
+        </div>
+
+        <!-- Kontrol Permainan -->
+        <div class="space-y-3">
+            <!-- Pilihan Grid & Gambar -->
+            <div class="grid grid-cols-2 gap-3">
+                <select id="gridSize" class="w-full bg-pink-50 border border-pink-200 text-gray-600 text-sm rounded-xl px-3 py-2.5 outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-200 transition-all font-semibold cursor-pointer appearance-none">
+                    <option value="3">Mudah (3x3)</option>
+                    <option value="4" selected>Sedang (4x4)</option>
+                    <option value="5">Sulit (5x5)</option>
+                </select>
+                
+                <select id="imageSelect" class="w-full bg-pink-50 border border-pink-200 text-gray-600 text-sm rounded-xl px-3 py-2.5 outline-none focus:border-pink-400 focus:ring-2 focus:ring-pink-200 transition-all font-semibold cursor-pointer appearance-none">
+                    <option value="cat">🐱 Kucing Lucu</option>
+                    <option value="scenery">🌄 Pemandangan</option>
+                    <option value="flower">🌸 Bunga Aesthetic</option>
+                    <option value="coffee">☕ Kopi Sore</option>
+                </select>
+            </div>
+
+            <!-- Tombol Aksi -->
+            <div class="grid grid-cols-2 gap-3">
+                <button id="btnHint" class="w-full bg-white border-2 border-purple-200 text-purple-500 font-bold rounded-xl py-2.5 hover:bg-purple-50 hover:border-purple-300 transition-all active:scale-95 flex items-center justify-center gap-2">
+                    💡 Intip
+                </button>
+                <button id="btnShuffle" class="w-full bg-gradient-to-r from-pink-400 to-purple-400 text-white font-bold rounded-xl py-2.5 hover:shadow-lg hover:shadow-pink-300/50 transition-all active:scale-95 flex items-center justify-center gap-2">
+                    🔀 Acak Ulang
+                </button>
+            </div>
+        </div>
+
+        <!-- Modal Kemenangan (Hidden default) -->
+        <div id="winModal" class="absolute inset-0 z-50 bg-white/80 backdrop-blur-sm hidden flex-col items-center justify-center p-6 text-center">
+            <div class="bg-white p-8 rounded-[2rem] shadow-2xl shadow-pink-200 border-2 border-pink-100 animate-pop max-w-[90%] w-full">
+                <div class="text-6xl mb-4">🎉✨</div>
+                <h2 class="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-purple-500 mb-2">Yeay, Berhasil!</h2>
+                <p class="text-gray-500 font-semibold mb-6">Kamu menyelesaikan puzzle dalam <br><span id="winMoves" class="text-pink-500 font-bold">0</span> langkah dan waktu <span id="winTime" class="text-pink-500 font-bold">00:00</span>.</p>
+                <button id="btnPlayAgain" class="w-full bg-gradient-to-r from-pink-400 to-purple-400 text-white font-bold rounded-xl py-3 hover:shadow-lg hover:shadow-pink-300/50 transition-all active:scale-95">
+                    Main Lagi Dong! 🚀
+                </button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Logika Javascript -->
+    <script>
+        // Kumpulan Gambar Aesthetic (Resolusi 600x600 untuk kotak sempurna)
+        const images = {
+            cat: 'https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=600&q=80',
+            scenery: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=600&q=80',
+            flower: 'https://images.unsplash.com/photo-1490750967868-88aa4486c946?auto=format&fit=crop&w=600&q=80',
+            coffee: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?auto=format&fit=crop&w=600&q=80'
+        };
+
+        // Variabel Game
+        let size = 4; // Default 4x4
+        let currentImage = images.cat;
+        let tiles = [];
+        let emptyPos = { x: size - 1, y: size - 1 };
+        let boardWidth = 0;
+        let tileWidth = 0;
+        let isPlaying = false;
+        let moves = 0;
+        let timeElapsed = 0;
+        let timerInterval = null;
+        let isShuffling = false;
+
+        // Elemen DOM
+        const boardContainer = document.getElementById('boardContainer');
+        const board = document.getElementById('board');
+        const hintImage = document.getElementById('hintImage');
+        const moveCountEl = document.getElementById('moveCount');
+        const timerEl = document.getElementById('timer');
+        const sizeSelect = document.getElementById('gridSize');
+        const imageSelect = document.getElementById('imageSelect');
+        const btnShuffle = document.getElementById('btnShuffle');
+        const btnHint = document.getElementById('btnHint');
+        const winModal = document.getElementById('winModal');
+        const btnPlayAgain = document.getElementById('btnPlayAgain');
+
+        // Inisialisasi Game
+        function init() {
+            size = parseInt(sizeSelect.value);
+            currentImage = images[imageSelect.value];
+            
+            // Set gambar hint
+            hintImage.style.backgroundImage = `url('${currentImage}')`;
+            
+            resetStats();
+            createBoard();
+            
+            // Beri jeda sedikit agar gambar termuat, lalu acak
+            setTimeout(() => {
+                shuffleBoard();
+            }, 300);
+        }
+
+        // Membuat Kotak-Kotak Puzzle
+        function createBoard() {
+            board.innerHTML = '';
+            tiles = [];
+            
+            // Hitung lebar board berdasarkan container
+            boardWidth = boardContainer.clientWidth;
+            tileWidth = boardWidth / size;
+
+            emptyPos = { x: size - 1, y: size - 1 };
+
+            for (let y = 0; y < size; y++) {
+                for (let x = 0; x < size; x++) {
+                    // Lewati kotak terakhir (untuk ruang kosong)
+                    if (x === size - 1 && y === size - 1) continue;
+
+                    const tile = document.createElement('div');
+                    tile.className = 'tile absolute bg-cover bg-no-repeat rounded-lg cursor-pointer flex items-center justify-center';
+                    tile.style.width = `${tileWidth}px`;
+                    tile.style.height = `${tileWidth}px`;
+                    tile.style.backgroundImage = `url('${currentImage}')`;
+                    
+                    // Set ukuran background gambar menyamai board
+                    tile.style.backgroundSize = `${boardWidth}px ${boardWidth}px`;
+                    // Posisikan background sesuai koordinat asli kotak ini
+                    tile.style.backgroundPosition = `-${x * tileWidth}px -${y * tileWidth}px`;
+
+                    const tileObj = { x, y, origX: x, origY: y, el: tile };
+                    tiles.push(tileObj);
+
+                    // Posisikan elemen di dalam board
+                    updateTileDOM(tileObj);
+                    
+                    // Event klik
+                    tile.addEventListener('click', () => handleTileClick(tileObj));
+                    
+                    board.appendChild(tile);
+                }
+            }
+        }
+
+        // Update CSS Transform posisi tile
+        function updateTileDOM(tile) {
+            tile.el.style.transform = `translate(${tile.x * tileWidth}px, ${tile.y * tileWidth}px)`;
+        }
+
+        // Handle klik kotak
+        function handleTileClick(tile) {
+            if (isShuffling) return;
+
+            // Cek apakah kotak ini bersebelahan dengan ruang kosong
+            const isAdjacent = (Math.abs(tile.x - emptyPos.x) === 1 && tile.y === emptyPos.y) || 
+                               (Math.abs(tile.y - emptyPos.y) === 1 && tile.x === emptyPos.x);
+
+            if (isAdjacent) {
+                // Tukar posisi dengan ruang kosong
+                const tempX = tile.x;
+                const tempY = tile.y;
+                tile.x = emptyPos.x;
+                tile.y = emptyPos.y;
+                emptyPos.x = tempX;
+                emptyPos.y = tempY;
+
+                updateTileDOM(tile);
+
+                if (!isPlaying) startTimer();
+                moves++;
+                moveCountEl.innerText = moves;
+
+                checkWin();
+            }
+        }
+
+        // Algoritma mengacak puzzle dengan cara simulasi pergeseran
+        // Ini memastikan puzzle selalu bisa diselesaikan (solvable)
+        function shuffleBoard() {
+            isShuffling = true;
+            let previousEmpty = null;
+            const shuffleMoves = size * size * 15; // Jumlah acakan
+            
+            // Sembunyikan transisi agar ngacaknya cepat & instan
+            tiles.forEach(t => t.el.style.transition = 'none');
+
+            for (let i = 0; i < shuffleMoves; i++) {
+                // Cari tile yang bisa digeser
+                const validTiles = tiles.filter(t => 
+                    (Math.abs(t.x - emptyPos.x) === 1 && t.y === emptyPos.y) || 
+                    (Math.abs(t.y - emptyPos.y) === 1 && t.x === emptyPos.x)
+                );
+
+                // Jangan menggeser kotak yang baru saja digeser (mencegah bolak-balik sia-sia)
+                let candidates = validTiles;
+                if (previousEmpty) {
+                    candidates = validTiles.filter(t => !(t.x === previousEmpty.x && t.y === previousEmpty.y));
+                }
+                
+                // Jika entah kenapa candidate kosong, kembali pakai validTiles
+                if(candidates.length === 0) candidates = validTiles;
+
+                const randomTile = candidates[Math.floor(Math.random() * candidates.length)];
+                
+                previousEmpty = { x: emptyPos.x, y: emptyPos.y };
+                
+                // Lakukan swap logika
+                const tempX = randomTile.x;
+                const tempY = randomTile.y;
+                randomTile.x = emptyPos.x;
+                randomTile.y = emptyPos.y;
+                emptyPos.x = tempX;
+                emptyPos.y = tempY;
+            }
+
+            // Terapkan ke DOM
+            tiles.forEach(t => updateTileDOM(t));
+
+            // Kembalikan transisi setelah sesaat
+            setTimeout(() => {
+                tiles.forEach(t => t.el.style.transition = '');
+                isShuffling = false;
+            }, 50);
+        }
+
+        // Cek Kemenangan
+        function checkWin() {
+            const isWin = tiles.every(t => t.x === t.origX && t.y === t.origY);
+            if (isWin) {
+                stopTimer();
+                setTimeout(() => {
+                    document.getElementById('winMoves').innerText = moves;
+                    document.getElementById('winTime').innerText = formatTime(timeElapsed);
+                    winModal.classList.remove('hidden');
+                    winModal.classList.add('flex');
+                }, 300); // jeda sedikit untuk melihat animasi kotak terakhir masuk
+            }
+        }
+
+        // --- SISTEM WAKTU & STATISTIK ---
+        function startTimer() {
+            isPlaying = true;
+            timerInterval = setInterval(() => {
+                timeElapsed++;
+                timerEl.innerText = formatTime(timeElapsed);
+            }, 1000);
+        }
+
+        function stopTimer() {
+            isPlaying = false;
+            clearInterval(timerInterval);
+        }
+
+        function resetStats() {
+            stopTimer();
+            moves = 0;
+            timeElapsed = 0;
+            moveCountEl.innerText = '0';
+            timerEl.innerText = '00:00';
+            winModal.classList.add('hidden');
+            winModal.classList.remove('flex');
+        }
+
+        function formatTime(seconds) {
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        // --- EVENT LISTENERS ---
+        
+        // Responsif saat window di-resize
+        window.addEventListener('resize', () => {
+            // Hitung ulang ukuran tanpa mereset game
+            boardWidth = boardContainer.clientWidth;
+            tileWidth = boardWidth / size;
+            
+            tiles.forEach(tile => {
+                tile.el.style.width = `${tileWidth}px`;
+                tile.el.style.height = `${tileWidth}px`;
+                tile.el.style.backgroundSize = `${boardWidth}px ${boardWidth}px`;
+                tile.el.style.backgroundPosition = `-${tile.origX * tileWidth}px -${tile.origY * tileWidth}px`;
+                updateTileDOM(tile);
+            });
+        });
+
+        // Ganti Setting
+        sizeSelect.addEventListener('change', init);
+        imageSelect.addEventListener('change', init);
+        
+        // Tombol Acak Ulang
+        btnShuffle.addEventListener('click', () => {
+            resetStats();
+            shuffleBoard();
+        });
+
+        // Tombol Main Lagi (di modal win)
+        btnPlayAgain.addEventListener('click', init);
+
+        // Fitur Intip (Hint) - Tekan dan Tahan
+        const showHint = () => { hintImage.style.opacity = '1'; };
+        const hideHint = () => { hintImage.style.opacity = '0'; };
+
+        btnHint.addEventListener('mousedown', showHint);
+        btnHint.addEventListener('mouseup', hideHint);
+        btnHint.addEventListener('mouseleave', hideHint);
+        // Dukungan layar sentuh HP
+        btnHint.addEventListener('touchstart', (e) => { e.preventDefault(); showHint(); });
+        btnHint.addEventListener('touchend', hideHint);
+
+        // --- MULAI PERTAMA KALI ---
+        // Preload gambar default lalu inisialisasi
+        const imgPreload = new Image();
+        imgPreload.src = images.cat;
+        imgPreload.onload = init;
+
+    </script>
+</body>
+</html>
